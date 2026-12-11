@@ -6,9 +6,9 @@ Baseline: only PLAN.md and RESEARCH-notation-editor.md found by file search. Ini
 
 Verification contract: gstack-verify-result read. Review contract: gstack-review read. Main session writes; one fresh crew reviewer per unit, with affected-scope re-review when required. No implementation delegates.
 
-- [x] Unit 1: minimal page, Vite, browser load; independent review no findings. Commit pending.
-- [ ] Unit 2 (next): score editing and timing model, Node tests.
-- [ ] Unit 3: complete editor and practice UI, browser checks.
+- [x] Unit 1: minimal page, Vite, browser load; independent review no findings. Commit bec31195bef97ab836079891cda6f0c85cc9c7f7.
+- [x] Unit 2: score editing and timing model; 18 Node tests pass; re-review no findings, 1,265 independent probe assertions pass. Commit pending.
+- [ ] Unit 3 (next): complete editor and practice UI, browser checks.
 - [ ] Unit 4: combined verification and independent review.
 
 Known final gates: Safari and audible physical-keyboard checks need actual available hardware. Ten-minute continuous practice remains required evidence, not replaced by a build.
