@@ -1,5 +1,5 @@
 import {DENOMINATORS,noteDuration,equal,subtract,value,fraction as q} from './score-time.js';
-import {durationLabel} from './editor-view.js';
+import {durationLabel} from './duration-label.js';
 
 export function rhythmSymbol(kind,denominator,dots=0) {
   if(!['hit','rest'].includes(kind)||!DENOMINATORS.includes(denominator)||![0,1,2].includes(dots))throw Error('不支援的節奏圖示');

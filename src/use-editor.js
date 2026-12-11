@@ -14,7 +14,7 @@ function initialState() {
     cursor:{hand:'right',position:q(0),groupId:null},selectedId:null,duration:4,dots:0,tripletUnit:8,ratio:'2:3',tupletBase:8,
     message:'選擇時值，輸入第一個音符。空白不計分。',error:false,storageError:error,
     storageStatus:error?'無法還原瀏覽器資料；目前使用空白樂段。下次編輯會嘗試儲存。':restored?'已還原瀏覽器中的樂段與設定。':'尚無儲存資料；編輯後自動保存。',
-    practice:null,running:false,starting:false,origin:0,time:0,session:'準備好，再開始',displayCycle:0,feedbackCycle:'latest',summary:null,
+    practice:null,running:false,starting:false,origin:0,time:0,session:'準備好，再開始',displayCycle:0,feedbackCycle:'latest',summary:null,selectOpen:false,
     tempoStatus:'四拍預備 · 持續循環至停止',menu:null,focusEvent:null};
 }
 export function useEditor() {
@@ -89,9 +89,9 @@ export function useEditor() {
     const r={audio:new RhythmAudio(),held:new Set(),attempt:0,frame:null,alive:true};runtime.current=r;
     const lifetime=new AbortController(),listen=(target,type,fn)=>target.addEventListener(type,fn,{signal:lifetime.signal});
     listen(window,'keydown',event=>{
-      if(event.defaultPrevented)return;
+      if(event.defaultPrevented||s.selectOpen)return;
       if(event.code==='Escape'){
-        if(s.menu){document.querySelector('.tool-menu[open] summary')?.focus();s.menu=null;notify();}
+        if(s.menu){s.menu=null;notify();}
         stop();return;
       }
       if(!s.running||s.menu||!acceptsPracticeKey(event)||r.held.has(event.code))return;

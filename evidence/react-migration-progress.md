@@ -25,12 +25,12 @@ Verification contract: `/Users/gordon/.pi/agent/skills/gstack-verify-result/SKIL
 - [x] Unit 1: React host, approved dependencies and Vite configuration; legacy controller receives an owned mount root and full cleanup. 71 tests/build pass; browser host checks pass 7 assertions; independent review `.pi/crew/review-react-host/result.md` reports no blockers. Commit `1b65d32c4554dd9713898c9467cc18bdd3e80d64` verified.
 - [x] Unit 2: React application state and controls; explicit score/feedback leaf bridges retained temporarily. 71 tests/build pass; browser entry, live settings, stop and Escape/focus checks pass. Review found two Escape regressions, both accepted and fixed; `.pi/crew/recheck-react-controls/result.md` clears affected scope. Commit `6de0d89501f5b4958059511b2f0d39463f078e19` verified.
 - [x] Unit 3: React score, beat row, event selection and ties. 71 tests/build pass, browser cross-bar glyph/tie and selection checks pass. Review found continuation-source selection and per-frame static Track recomputation; accepted and fixed. Independent recheck `.pi/crew/recheck-react-score/result.md` verifies both corrections, focus/disabled/resize behavior. Commit `74443443607a3e12702a386137d098b26bc9b11b` verified.
-- [x] Unit 4: React feedback SVG and cycle history. Pure projection tests added; 73 tests/build pass. Independent `.pi/crew/review-react-feedback/result.md` reports no findings and verifies live marks and previous-cycle behavior. Commit pending.
-- [ ] Unit 5: Tailwind/shadcn parity, remove temporary legacy UI and verify the combined artifact.
+- [x] Unit 4: React feedback SVG and cycle history. Pure projection tests added; 73 tests/build pass. Independent `.pi/crew/review-react-feedback/result.md` reports no findings and verifies live marks and previous-cycle behavior. Commit `f1a5cf1ccd6a1437d46aa77df0709a90ffcb4e74` verified.
+- [x] Unit 5: Tailwind/shadcn parity; temporary legacy controller, markup and leaf bridge removed. Generated Button/Select/Popover/Tooltip checked and themed. 73 Node tests plus React SVG 7 assertions and production build pass. Keyboard guard regression assertions added after nonblocking review suggestion. Independent `.pi/crew/review-shadcn-parity/result.md` reports no confirmed blockers; browser checks cover native portal interactions, editing, drafts, live practice and responsive equal heights. `evidence/react-soak-result.json` passes 600.03 seconds, bounded visible nodes, no browser errors. Final commit pending.
 - [ ] Remaining approved units, each with the same gate.
-- [ ] Combined preservation checks and final handback.
+- [x] Combined preservation checks: all per-unit gates clear. Verify Result verdict: verified for the authorized UI migration and observed Chromium behavior. Physical audio/Safari remain outside this evidence. Local commits only; no push or deployment.
 
-No product files changed yet. Unit boundaries remain pending the repository survey; do not begin a half-migrated UI without a usable acceptance boundary.
+All five product units are implemented and independently reviewed. Final unit commit remains pending at this record revision.
 
 ## Dependency decisions
 

@@ -8,5 +8,10 @@ test('page practice accepts letters after speed buttons and number fields withou
   for(const tag of ['SELECT','TEXTAREA'])assert.equal(acceptsPracticeKey(event(tag)),false);
   assert.equal(acceptsPracticeKey(event('INPUT','text')),false);
   assert.equal(acceptsPracticeKey({target:{isContentEditable:true}}),false);
+  assert.equal(acceptsPracticeKey(event('BUTTON',null,{defaultPrevented:true})),false);
+  for(const role of ['combobox','listbox','option','dialog']) {
+    const target={tagName:'SPAN',closest:selector=>selector.includes(`[role="${role}"]`)?{}:null};
+    assert.equal(acceptsPracticeKey({target}),false,role);
+  }
   for(const flag of ['repeat','isComposing','ctrlKey','altKey','metaKey'])assert.equal(acceptsPracticeKey(event('BODY',null,{[flag]:true})),false);
 });
