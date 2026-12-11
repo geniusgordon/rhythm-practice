@@ -1,3 +1,4 @@
+import {swingPosition} from './swing.js';
 const EPSILON=1e-9;
 function lowerBound(events,position) {
   let lo=0,hi=events.length;
@@ -35,7 +36,13 @@ export function soundEvents(practice,from,to,mode,subdivision=2) {
     };
     if (mode==='subdivision') {
       if (![2,3,4].includes(subdivision)) throw Error('固定細分須為 2、3、4');
-      pulses(from,to,unit/subdivision,position=>addClick(position,Math.abs(position/unit-Math.round(position/unit))<EPSILON));
+      if(practice.score.feel==='swing' && subdivision===2 && unit===1) {
+        const first=Math.floor(from),last=Math.floor(to);
+        for(let quarter=first;quarter<=last;quarter++)for(const fraction of [0,.5]) {
+          const position=swingPosition(quarter+fraction);
+          if(position>=from && position<to)addClick(position,fraction===0);
+        }
+      } else pulses(from,to,unit/subdivision,position=>addClick(position,Math.abs(position/unit-Math.round(position/unit))<EPSILON));
     } else if (mode==='beat') {
       pulses(from,to,unit,position=>addClick(position));
       const {meter,grouping}=practice.score, bar=meter.numerator*4/meter.denominator;

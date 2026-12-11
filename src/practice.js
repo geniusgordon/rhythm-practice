@@ -1,4 +1,5 @@
 import { TempoMap } from './tempo.js';
+import {performanceMap} from './swing.js';
 import { compileScore, value, cycleLength } from './score-model.js';
 export { handForCode, keyboardRows } from './rhythm.js';
 const HANDS=['left','right'];
@@ -15,8 +16,9 @@ export class Practice {
     this.tempo=new TempoMap(bpm,this.unit);
     this.beatMs=60000/(bpm*this.unit);
     this.cycleMs=this.length*this.beatMs;
+    this.maps=Object.fromEntries(HANDS.map(hand=>[hand,performanceMap(score,hand)]));
     this.pattern=Object.fromEntries(HANDS.map(hand=>{
-      const events=compiled[hand].map(e=>({...e,onset:value(e.onsetBeats)}));
+      const events=compiled[hand].map(e=>({...e,scoreOnset:value(e.onsetBeats),onset:this.maps[hand].toPerformance(value(e.onsetBeats))}));
       return [hand,events.map((e,i)=>({
         ...e, timeMs:this.tempo.timeAt(e.onset),
         previous:i ? events[i-1].onset:events.at(-1).onset-this.length,

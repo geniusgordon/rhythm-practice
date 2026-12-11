@@ -1,4 +1,4 @@
-import {DENOMINATORS,noteDuration,equal,fraction as q} from './score-time.js';
+import {DENOMINATORS,noteDuration,equal,subtract,value,fraction as q} from './score-time.js';
 import {durationLabel} from './editor-view.js';
 
 export function rhythmSymbol(kind,denominator,dots=0) {
@@ -20,6 +20,46 @@ export function rhythmSymbol(kind,denominator,dots=0) {
   const dotY=kind==='hit'?29:24;
   for(let i=0;i<dots;i++)shape+=`<circle data-dot="${i+1}" cx="${28+i*5}" cy="${dotY}" r="1.6" fill="currentColor"/>`;
   return `<svg class="rhythm-symbol" viewBox="0 0 40 44" aria-hidden="true" focusable="false">${shape}</svg>`;
+}
+export function fragmentNotation(event) {
+  if(event.kind==='gap')return {symbol:'<span>＋</span>',label:'空白'};
+  const split=!equal(event.start,event.sourceStart)||!equal(event.end,event.sourceEnd);
+  let d=event.denominator,dots=event.dots;
+  if(split&&!event.groupId) {
+    const span=subtract(event.end,event.start);
+    let match=null;
+    for(const denominator of DENOMINATORS)for(const count of [0,1,2])if(equal(noteDuration(denominator,count),span))match={denominator,count};
+    if(!match) {
+      const text=`${span.numerator}/${span.denominator}`;
+      return {symbol:`<span class="fraction-duration">${text}</span>`,label:`${event.kind==='rest'?'休止':'持續音'}片段，${text} 四分音符時長`};
+    }
+    d=match.denominator;dots=match.count;
+  }
+  return {symbol:rhythmSymbol(event.kind,d,dots),label:`${durationLabel(d,dots)}${event.kind==='rest'?'休止符':''}`};
+}
+export function tieConnections(fragments) {
+  const pairs=[];
+  for(let i=0;i<fragments.length-1;i++) {
+    const a=fragments[i],b=fragments[i+1];
+    if(a.kind!=='hit'||b.kind!=='hit')continue;
+    if(a.id===b.id || (a.tieNext && equal(a.end,a.sourceEnd) && a.groupId===b.groupId))pairs.push([i,i+1]);
+  }
+  return pairs;
+}
+export function drawTies(lane,fragments) {
+  lane.querySelector('.tie-overlay')?.remove();
+  const pairs=tieConnections(fragments);if(!pairs.length)return;
+  const rect=lane.getBoundingClientRect(),buttons=[...lane.querySelectorAll('.event')];
+  const center=index=>{
+    const head=buttons[index].querySelector('[data-notehead]')||buttons[index].querySelector('.fraction-duration');
+    const box=(head||buttons[index]).getBoundingClientRect();
+    return {x:box.left+box.width/2-rect.left,y:box.bottom-rect.top+2};
+  };
+  const paths=pairs.map(([a,b])=>{
+    const from=center(a),to=center(b),y=Math.max(from.y,to.y);
+    return `<path d="M ${from.x} ${y} Q ${(from.x+to.x)/2} ${y+12} ${to.x} ${y}"/>`;
+  }).join('');
+  lane.insertAdjacentHTML('beforeend',`<svg class="tie-overlay" viewBox="0 0 ${rect.width} ${rect.height}" aria-hidden="true" focusable="false">${paths}</svg>`);
 }
 export function tupletBrackets(events,length) {
   const groups=new Map(events.filter(event=>event.groupId).map(event=>[event.groupId,event]));

@@ -63,6 +63,8 @@ export function cycleLength(score) {
 }
 export function validateTiming(score) {
   cycleLength(score);
+  if(score.feel!==undefined && !['straight','swing'].includes(score.feel))throw Error('不支援的演奏方式');
+  if(score.feel==='swing' && (score.meter.denominator!==4 || ![2,3,4].includes(score.meter.numerator)))throw Error('Swing 2:1 目前支援 2/4、3/4、4/4；請先切回 Straight 再更換拍號');
   if (!Array.isArray(score.grouping) || !score.grouping.length || score.grouping.length>score.meter.numerator || [...score.grouping].some(n=>!Number.isInteger(n)||n<1) || score.grouping.reduce((sum,n)=>sum+n,0)!==score.meter.numerator) throw Error('重音分組總和須等於拍號分子');
   const unit=score.tempoUnit;
   if (!unit || !Number.isSafeInteger(unit.numerator) || !Number.isSafeInteger(unit.denominator) || unit.numerator<=0 || unit.denominator<=0 || !DENOMINATORS.some(d=>[0,1,2].some(dots=>equal(noteDuration(d,dots),unit)))) throw Error('請選有效的 BPM 音符單位');

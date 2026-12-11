@@ -2,29 +2,54 @@ import './editor.css';
 import {fraction as q,value,add,compare,equal,cycleLength,barLength,noteDuration,DENOMINATORS} from './score-time.js';
 import {blankScore,validateScore,timeline,visualFragments,tuplet,History} from './score-model.js';
 import {writeAt,replaceAt,deleteEvent,tieEvent,resizeMeasures,changeMeter,clearScore,removalNeedsConfirmation} from './score-edit.js';
-import {Practice,handForCode,keyboardRows} from './practice.js';
+import {Practice,handForCode} from './practice.js';
+import {acceptsPracticeKey} from './practice-keyboard.js';
 import {RhythmAudio} from './editor-audio.js';
 import {editorMarkup,durationLabel} from './editor-view.js';
 import {feedbackMarkup} from './feedback-view.js';
-import {rhythmSymbol,tupletBrackets,tupletPreview} from './notation-view.js';
+import {fragmentNotation,drawTies,tupletBrackets,tupletPreview} from './notation-view.js';
+import {loadDraft,saveDraft} from './draft-storage.js';
 const $=selector=>document.querySelector(selector);
 $('#app').innerHTML=editorMarkup();
-const history=new History(blankScore()),audio=new RhythmAudio(),held=new Set();
+for(const menu of document.querySelectorAll('.tool-menu')) {
+  const close=document.createElement('button');close.className='menu-close';close.textContent='關閉 ×';
+  close.onclick=()=>{menu.open=false;menu.querySelector('summary').focus();};
+  menu.querySelector('.menu-panel').prepend(close);
+  menu.addEventListener('toggle',()=>{if(menu.open)for(const other of document.querySelectorAll('.tool-menu'))if(other!==menu)other.open=false;});
+}
+document.addEventListener('pointerdown',event=>{for(const menu of document.querySelectorAll('.tool-menu[open]'))if(!menu.contains(event.target))menu.open=false;});
+let restored=null,loadError=false;
+try {restored=loadDraft(window.localStorage);}catch{loadError=true;}
+const history=new History(restored?.score??blankScore()),audio=new RhythmAudio(),held=new Set();
+if(restored){$('#bpm').value=restored.settings.bpm;$('#audio-mode').value=restored.settings.mode;$('#audio-division').value=restored.settings.subdivision;}
+$('#storage-status').textContent=loadError?'無法還原瀏覽器資料；目前使用空白樂段。下次編輯會嘗試儲存。':restored?'已還原瀏覽器中的樂段與設定。':'尚無儲存資料；編輯後自動保存。';
+$('#storage-status').classList.toggle('error',loadError);
+function persistDraft() {
+  try {
+    saveDraft(window.localStorage,history.current,{bpm:Number($('#bpm').value),mode:$('#audio-mode').value,subdivision:Number($('#audio-division').value)});
+    $('#storage-status').textContent='已自動保存至此瀏覽器。';$('#storage-status').classList.remove('error');
+  }catch{
+    $('#storage-status').textContent='尚未儲存：瀏覽器儲存不可用、容量不足或設定無效。請勿關閉此頁。';$('#storage-status').classList.add('error');
+  }
+}
 const names={left:'左手',right:'右手'};
 let cursor={hand:'right',position:q(0),groupId:null},selectedId=null;
 let practice=null,running=false,starting=false,frame=null,origin=0,attempt=0;
 let feedbackSignature='',displayCycle=0;
-$('#keyboard').innerHTML=keyboardRows.map(row=>`<div class="key-row">${row.map((keys,i)=>`<div class="key-half ${i?'right':'left'}">${[...keys].map(key=>`<kbd data-code="Key${key}">${key}</kbd>`).join('')}</div>`).join('')}</div>`).join('');
 function message(text,error=false) {$('#editor-message').textContent=text;$('#editor-message').classList.toggle('error',error);}
 function timingControls() {
   const score=history.current, {numerator,denominator}=score.meter;
   $('#numerator').value=numerator;$('#denominator').value=denominator;
   $('#meter-preset').value=[...$('#meter-preset').options].some(o=>o.value===`${numerator}/${denominator}`)?`${numerator}/${denominator}`:'custom';
+  $('#custom-meter').hidden=$('#meter-preset').value!=='custom';
   $('#grouping').value=score.grouping.join('+');
   for(const d of DENOMINATORS) for(const dots of [0,1,2]) if(equal(noteDuration(d,dots),score.tempoUnit)) {
     $('#tempo-unit').value=`${d}:${dots}`;
     $('#bpm-unit-label').textContent=`${durationLabel(d,dots)} / BPM`;
   }
+  $('#feel').value=score.feel??'straight';
+  $('#feel-indication').textContent=score.feel==='swing'?'Swing 2:1 · 八分長短拍；含連音的同手整個四分音符拍維持 Straight。':'Straight · 等分演奏';
+  $('#audio-division').options[0].textContent=score.feel==='swing'&&equal(score.tempoUnit,q(1))?'每拍 2 分 · Swing 2:1':'每拍 2 等分 · Straight';
   $('#meter-label').textContent=`${numerator}/${denominator} · ${score.measures} 小節循環`;
 }
 function updateCursor() {
@@ -48,15 +73,20 @@ function renderScore() {
   const width=Math.max(580,Math.min(160000,Math.max(score.measures*260,length/smallest*32+44)));
   $('#score').style.width=`${width}px`;
   const beatCount=score.measures*score.meter.numerator;
-  const beats=`<div class="overall-beats" aria-label="共用拍點"><span>拍點</span><div>${Array.from({length:beatCount},(_,i)=>`<span class="overall-beat" data-beat="${i}" style="width:${100/beatCount}%">${i%score.meter.numerator+1}</span>`).join('')}</div></div>`;
+  const beats=`<div class="overall-beats" aria-label="共用拍點"><span id="beat-row-label">拍點</span><div id="count-in-beats" hidden>${[1,2,3,4].map(n=>`<span class="count-in-beat" style="width:25%">${n}</span>`).join('')}</div><div id="score-beats">${Array.from({length:beatCount},(_,i)=>`<span class="overall-beat" data-beat="${i}" style="width:${100/beatCount}%">${i%score.meter.numerator+1}</span>`).join('')}</div></div>`;
   const lines=Array.from({length:score.measures+1},(_,i)=>`<i class="bar-line" style="left:${i/score.measures*100}%"></i>`).join('');
   $('#score').innerHTML=`<div class="score-ruler">${Array.from({length:score.measures},(_,i)=>`<span class="bar-label" style="left:${i/score.measures*100}%">第 ${i+1} 小節</span>`).join('')}</div>${beats}${['right','left'].map(hand=>`<div class="track ${hand}"><div class="track-name">${names[hand]}<small>${hand.toUpperCase()}</small></div><div class="track-events">${lines}${visualFragments(score,hand).map(event=>{
     const start=value(event.start),end=value(event.end),blank=event.kind==='gap';
-    const label=blank?'空白':`${durationLabel(event.denominator,event.dots)}${event.kind==='rest'?'休止':'音符'}`;
-    return `<button class="event ${event.kind} ${event.groupId?'tuplet':''} ${event.continuation?'continuation':''}" data-hand="${hand}" data-id="${event.id}" data-start="${event.start.numerator}:${event.start.denominator}" style="left:${start/length*100}%;width:${(end-start)/length*100}%" aria-label="${names[hand]}，第 ${Math.floor(start/bar)+1} 小節，${label}${event.groupId?`，${event.actual}:${event.normal} 連音`:''}${event.continuation?'，延續前段':''}${event.sustain?'，跨小節長音，圖示表示整個事件音值':''}">${blank?'<span>＋</span>':event.continuation?'<span aria-hidden="true">⌒</span>':rhythmSymbol(event.kind,event.denominator,event.dots)}${event.sustain||event.tieNext?'<span class="sustain-mark" aria-hidden="true">⌒</span>':''}</button>`;
-  }).join('')}${tupletBrackets(timeline(score,hand),length)}</div></div>`).join('')}<div id="cursor" class="cursor"></div><div id="playhead" class="playhead" hidden></div>`;
+    const {symbol,label}=fragmentNotation(event);
+    return `<button class="event ${event.kind} ${event.groupId?'tuplet':''} ${event.continuation?'continuation':''}" data-hand="${hand}" data-id="${event.id}" data-start="${event.start.numerator}:${event.start.denominator}" style="left:${start/length*100}%;width:${(end-start)/length*100}%" aria-label="${names[hand]}，第 ${Math.floor(start/bar)+1} 小節，${label}${event.groupId?`，${event.actual}:${event.normal} 連音`:''}${event.continuation?'，延續前段，不需再次敲擊':''}${event.sustain||event.tieNext?'，延音至下一段':''}">${symbol}</button>`;
+  }).join('')}${tupletBrackets(timeline(score,hand),length)}</div></div>`).join('')}<div id="cursor" class="cursor"></div>`;
+  renderTies();
   timingControls(); updateCursor(); controls(running||starting);renderFeedback(true);
 }
+function renderTies() {
+  for(const hand of ['right','left'])drawTies($(`.track.${hand} .track-events`),visualFragments(history.current,hand));
+}
+window.addEventListener('resize',renderTies);
 function renderFeedback(force=false) {
   const position=practice?practice.tempo.beatAt((audio.now-origin)*1000):0;
   if(running) displayCycle=Math.max(0,Math.floor(position/practice.length));
@@ -70,7 +100,7 @@ function renderFeedback(force=false) {
 }
 function change(operation,text) {
   if(running||starting) return false;
-  try {history.apply(operation());practice=null;displayCycle=0;selectedId=null;renderScore();message(text);return true;}
+  try {history.apply(operation());persistDraft();practice=null;displayCycle=0;selectedId=null;renderScore();message(text);return true;}
   catch(error){message(error.message,true);return false;}
 }
 function write(hit) {
@@ -142,8 +172,14 @@ $('#remove-measure').onclick=()=>{
   }catch(error){message(error.message,true);}
 };
 $('#meter-preset').onchange=()=>{
-  if($('#meter-preset').value==='custom')return;
-  const [n,d]=$('#meter-preset').value.split('/');$('#numerator').value=n;$('#denominator').value=d;
+  const custom=$('#meter-preset').value==='custom';$('#custom-meter').hidden=!custom;
+  if(custom)return;
+  const [n,d]=$('#meter-preset').value.split('/');
+  if(!change(()=>changeMeter(history.current,Number(n),Number(d)),'拍號已更新，事件絕對時間保持不變。'))timingControls();
+};
+$('#feel').onchange=()=>{
+  change(()=>validateScore({...history.current,feel:$('#feel').value}),'演奏方式已更新；原譜音值與 BPM 不變。');
+  timingControls();
 };
 $('#apply-meter').onclick=()=>change(()=>changeMeter(history.current,Number($('#numerator').value),Number($('#denominator').value)),'拍號已更新，事件絕對時間保持不變。');
 $('#apply-timing').onclick=()=>change(()=>{
@@ -154,16 +190,17 @@ $('#swap').onclick=()=>change(()=>({...history.current,left:history.current.righ
 $('#clear').onclick=()=>{if(confirm('清空兩手內容？保留拍號與小節數，可復原。'))change(()=>clearScore(history.current),'樂段已清空。');};
 for(const command of ['undo','redo']) $(`#${command}`).onclick=()=>{
   if(running||starting)return;
-  history[command]();cursor.groupId=null;selectedId=null;practice=null;renderScore();message(command==='undo'?'已復原。':'已重做。');
+  history[command]();persistDraft();cursor.groupId=null;selectedId=null;practice=null;renderScore();message(command==='undo'?'已復原。':'已重做。');
 };
 function controls(active) {
-  document.querySelectorAll('.workspace button,.workspace select,.workspace input').forEach(e=>e.disabled=active);
+  document.querySelectorAll('.edit-toolbar button,.edit-toolbar select,.edit-toolbar input').forEach(e=>e.disabled=active);
   $('#start').disabled=active;$('#stop').disabled=!active;
   if(!active){$('#undo').disabled=!history.canUndo;$('#redo').disabled=!history.canRedo;}
 }
 function updatePlayback() {
   const bpm=Number($('#bpm').value);
   if(!Number.isInteger(bpm)||bpm<40||bpm>200){$('#tempo-status').textContent='BPM 必須是 40–200 的整數';return;}
+  persistDraft();
   if(!running)return;
   const time=(audio.now-origin)*1000;
   let boundary=practice.tempo.boundary(time);
@@ -184,11 +221,15 @@ function animate() {
   const time=(audio.now-origin)*1000;practice.advance(time);
   $('#practice').dataset.timeMs=String(time);
   const position=practice.tempo.beatAt(time),playing=position>=0;
-  $('#session-state').textContent=playing?'練習中 · 點此區敲擊':`預備 ${Math.max(1,Math.min(4,Math.ceil(-position/practice.unit)))}`;
+  $('#session-state').textContent=playing?'練習中 · 頁面字母鍵可敲擊':`預備 ${Math.max(1,Math.min(4,Math.ceil(-position/practice.unit)))}`;
   $('#cycle').textContent=playing?`第 ${Math.floor(position/practice.length)+1} 輪 · ∞`:'四拍後開始';
   const beatIndex=playing?Math.floor((position%practice.length)/(4/practice.score.meter.denominator)):-1;
+  const countInIndex=Math.floor(position/practice.unit)+4;
+  $('#cursor').hidden=true;
+  $('#score-beats').hidden=!playing;$('#count-in-beats').hidden=playing;
+  $('#beat-row-label').textContent=playing?'拍點':'預備';
   document.querySelectorAll('.overall-beat').forEach((beat,i)=>beat.classList.toggle('active',i===beatIndex));
-  $('#playhead').hidden=!playing;$('#playhead').style.setProperty('--position',String((position%practice.length)/practice.length));
+  document.querySelectorAll('.count-in-beat').forEach((beat,i)=>beat.classList.toggle('active',i===countInIndex));
   for(const hand of ['left','right'])if(practice.latest[hand])showFeedback(hand,practice.latest[hand]);
   renderFeedback();frame=requestAnimationFrame(animate);
 }
@@ -203,7 +244,7 @@ $('#start').onclick=async()=>{
     running=true;starting=false;displayCycle=0;held.clear();feedbackSignature='';
     $('#results').hidden=true;$('#practice').classList.remove('show-results');$('#feedback-cycle').value='latest';
     for(const hand of ['left','right']){$(`#feedback-${hand}`).textContent='等待敲擊';$(`#offset-${hand}`).textContent='聽四拍預備';}
-    $('#practice').focus();message('練習期間停用編輯；BPM 與提示音仍可調整。');animate();
+    message('練習期間頁面接收字母鍵；輸入文字或操作選單時暫停接收。');animate();
   }catch(error){if(token!==attempt)return;starting=false;running=false;audio.stop();controls(false);message(error.message,true);$('#session-state').textContent='尚未開始';}
 };
 function stop(reason='已停止') {
@@ -213,8 +254,9 @@ function stop(reason='已停止') {
   const begun=running&&practice.tempo.beatAt(time)>=0, summary=running?practice.stop(time):null;
   if(running)displayCycle=Math.max(0,Math.floor(practice.tempo.beatAt(time)/practice.length));
   running=false;cancelAnimationFrame(frame);audio.stop();held.clear();controls(false);
-  document.querySelectorAll('kbd.down').forEach(e=>e.classList.remove('down'));$('#playhead').hidden=true;
-  document.querySelectorAll('.overall-beat.active').forEach(e=>e.classList.remove('active'));
+  document.querySelectorAll('kbd.down').forEach(e=>e.classList.remove('down'));$('#cursor').hidden=false;
+  $('#score-beats').hidden=false;$('#count-in-beats').hidden=true;$('#beat-row-label').textContent='拍點';
+  document.querySelectorAll('.overall-beat.active,.count-in-beat.active').forEach(e=>e.classList.remove('active'));
   $('#session-state').textContent=begun?reason:`${reason} · 尚未開始`;
   if(summary&&begun){
     $('#summary').innerHTML=`<table><thead><tr><th>範圍</th><th>命中</th><th>漏打</th><th>多打</th><th>平均誤差</th></tr></thead><tbody>${[['all','整體'],['left','左手'],['right','右手']].map(([key,label])=>`<tr><th>${label}</th><td>${summary[key].hit}</td><td>${summary[key].miss}</td><td>${summary[key].extra}</td><td>${summary[key].meanError===null?'無命中':`${Math.round(summary[key].meanError)} ms`}</td></tr>`).join('')}</tbody></table><p>多打指未配對敲擊；尚未到期的目標不算漏打。</p>`;
@@ -225,10 +267,13 @@ function stop(reason='已停止') {
 $('#stop').onclick=()=>stop();$('#back-to-practice').onclick=()=>{$('#results').hidden=true;$('#practice').classList.remove('show-results');};
 $('#feedback-cycle').onchange=()=>renderFeedback(true);
 window.addEventListener('keydown',event=>{
-  if(event.code==='Escape'){stop();return;}
-  if(!running||document.activeElement!==$('#practice')||event.repeat||event.isComposing||event.ctrlKey||event.altKey||event.metaKey||held.has(event.code))return;
+  if(event.code==='Escape'){
+    for(const menu of document.querySelectorAll('.tool-menu[open]')){menu.open=false;menu.querySelector('summary').focus();}
+    stop();return;
+  }
+  if(!running||!acceptsPracticeKey(event)||held.has(event.code))return;
   const hand=handForCode(event.code);if(!hand)return;
-  event.preventDefault();held.add(event.code);document.querySelector(`[data-code="${event.code}"]`).classList.add('down');
+  event.preventDefault();held.add(event.code);
   const result=practice.tap(hand,(audio.now-origin)*1000);if(result)showFeedback(hand,result);renderFeedback(true);
 });
 window.addEventListener('keyup',event=>{held.delete(event.code);document.querySelector(`[data-code="${event.code}"]`)?.classList.remove('down');});
