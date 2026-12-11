@@ -1,0 +1,148 @@
+import {useEffect,useReducer,useRef} from 'react';
+import {fraction as q,value,compare,equal,cycleLength,noteDuration} from './score-time.js';
+import {blankScore,validateScore,timeline,tuplet,History} from './score-model.js';
+import {writeAt,replaceAt,deleteEvent,tieEvent,resizeMeasures,changeMeter,clearScore,removalNeedsConfirmation} from './score-edit.js';
+import {Practice,handForCode} from './practice.js';
+import {acceptsPracticeKey} from './practice-keyboard.js';
+import {RhythmAudio} from './editor-audio.js';
+import {loadDraft,saveDraft} from './draft-storage.js';
+
+function initialState() {
+  let restored=null,error=false;
+  try{restored=loadDraft(window.localStorage);}catch{error=true;}
+  return {history:new History(restored?.score??blankScore()),settings:restored?.settings??{bpm:90,mode:'both',subdivision:2},
+    cursor:{hand:'right',position:q(0),groupId:null},selectedId:null,duration:4,dots:0,tripletUnit:8,ratio:'2:3',tupletBase:8,
+    message:'選擇時值，輸入第一個音符。空白不計分。',error:false,storageError:error,
+    storageStatus:error?'無法還原瀏覽器資料；目前使用空白樂段。下次編輯會嘗試儲存。':restored?'已還原瀏覽器中的樂段與設定。':'尚無儲存資料；編輯後自動保存。',
+    practice:null,running:false,starting:false,origin:0,time:0,session:'準備好，再開始',displayCycle:0,feedbackCycle:'latest',summary:null,
+    tempoStatus:'四拍預備 · 持續循環至停止',menu:null,focusEvent:null};
+}
+export function useEditor() {
+  const [,refresh]=useReducer(n=>n+1,0),state=useRef(null),runtime=useRef(null);
+  if(!state.current)state.current=initialState();
+  const s=state.current;
+  const notify=()=>refresh();
+  const message=(text,error=false)=>{s.message=text;s.error=error;};
+  function persist() {
+    try{saveDraft(window.localStorage,s.history.current,s.settings);s.storageStatus='已自動保存至此瀏覽器。';s.storageError=false;}
+    catch{s.storageStatus='尚未儲存：瀏覽器儲存不可用、容量不足或設定無效。請勿關閉此頁。';s.storageError=true;}
+  }
+  function normalizeCursor() {
+    const length=cycleLength(s.history.current);
+    if(compare(s.cursor.position,length)>0)s.cursor.position=length;
+    if(s.cursor.groupId&&!timeline(s.history.current,s.cursor.hand).some(e=>e.groupId===s.cursor.groupId&&compare(s.cursor.position,e.groupStart)>=0&&compare(s.cursor.position,e.groupEnd)<0))s.cursor.groupId=null;
+  }
+  function change(operation,text) {
+    if(s.running||s.starting)return false;
+    try{s.history.apply(operation());persist();s.practice=null;s.summary=null;s.displayCycle=0;s.selectedId=null;normalizeCursor();message(text);notify();return true;}
+    catch(error){message(error.message,true);notify();return false;}
+  }
+  function advanceCursor(end) {
+    s.cursor.position=end;s.cursor.groupId=timeline(s.history.current,s.cursor.hand).find(e=>equal(e.start,end))?.groupId??null;notify();
+  }
+  function updatePlayback(patch) {
+    s.settings={...s.settings,...patch};
+    const bpm=Number(s.settings.bpm);
+    if(!Number.isInteger(bpm)||bpm<40||bpm>200){s.tempoStatus='BPM 必須是 40–200 的整數';notify();return;}
+    s.settings.bpm=bpm;persist();
+    if(s.running){
+      const time=(runtime.current.audio.now-s.origin)*1000,p=s.practice;
+      let boundary=p.tempo.boundary(time);
+      const pending=runtime.current.audio.settings.find(setting=>p.tempo.timeAt(setting.beat)>time+120);
+      if(pending)boundary=Math.min(boundary,pending.beat);
+      p.setTempo(bpm,boundary);runtime.current.audio.change(s.settings.mode,s.settings.subdivision,boundary);
+      s.tempoStatus=`${bpm} BPM · 於下一個安全拍點生效`;
+    }
+    notify();
+  }
+  function stop(reason='已停止') {
+    const r=runtime.current;if(!r||(!s.running&&!s.starting))return;
+    ++r.attempt;s.starting=false;
+    const time=s.running?(r.audio.now-s.origin)*1000:-1,begun=s.running&&s.practice.tempo.beatAt(time)>=0;
+    const summary=s.running?s.practice.stop(time):null;
+    if(s.running)s.displayCycle=Math.max(0,Math.floor(s.practice.tempo.beatAt(time)/s.practice.length));
+    s.running=false;cancelAnimationFrame(r.frame);r.audio.stop();r.held.clear();s.time=time;
+    s.session=begun?reason:`${reason} · 尚未開始`;
+    if(summary&&begun)s.summary=summary;
+    message(`${reason}。時間軸保留最新兩輪的回饋。`);notify();
+  }
+  async function start() {
+    const r=runtime.current;if(!r||s.running||s.starting)return;
+    const token=++r.attempt;
+    try{
+      const next=new Practice(s.history.current,Number(s.settings.bpm));
+      s.starting=true;s.session='啟動音訊…';s.summary=null;notify();
+      await r.audio.ready();if(!r.alive||!s.starting||token!==r.attempt)return;
+      s.practice=next;s.origin=r.audio.start(next,s.settings.mode,s.settings.subdivision);s.running=true;s.starting=false;
+      s.displayCycle=0;s.feedbackCycle='latest';r.held.clear();message('練習期間頁面接收字母鍵；輸入文字或操作選單時暫停接收。');
+      const animate=()=>{
+        if(!r.alive||!s.running)return;
+        s.time=(r.audio.now-s.origin)*1000;next.advance(s.time);
+        const position=next.tempo.beatAt(s.time),playing=position>=0;
+        s.session=playing?'練習中 · 頁面字母鍵可敲擊':`預備 ${Math.max(1,Math.min(4,Math.ceil(-position/next.unit)))}`;
+        if(playing)s.displayCycle=Math.floor(position/next.length);
+        notify();r.frame=requestAnimationFrame(animate);
+      };animate();
+    }catch(error){if(!r.alive||token!==r.attempt)return;s.starting=false;s.running=false;r.audio.stop();s.session='尚未開始';message(error.message,true);notify();}
+  }
+  useEffect(()=>{
+    const r={audio:new RhythmAudio(),held:new Set(),attempt:0,frame:null,alive:true};runtime.current=r;
+    const lifetime=new AbortController(),listen=(target,type,fn)=>target.addEventListener(type,fn,{signal:lifetime.signal});
+    listen(window,'keydown',event=>{
+      if(event.defaultPrevented)return;
+      if(event.code==='Escape'){
+        if(s.menu){document.querySelector('.tool-menu[open] summary')?.focus();s.menu=null;notify();}
+        stop();return;
+      }
+      if(!s.running||s.menu||!acceptsPracticeKey(event)||r.held.has(event.code))return;
+      const hand=handForCode(event.code);if(!hand)return;
+      event.preventDefault();r.held.add(event.code);s.practice.tap(hand,(r.audio.now-s.origin)*1000);notify();
+    });
+    listen(window,'keyup',event=>r.held.delete(event.code));
+    listen(window,'blur',()=>stop('視窗失焦，練習已中止'));
+    listen(document,'visibilitychange',()=>{if(document.hidden)stop('頁面隱藏，練習已中止');});
+    r.audio.onInterrupt=()=>stop('音訊暫停，練習已中止');
+    return ()=>{
+      r.alive=false;++r.attempt;s.starting=false;s.running=false;
+      lifetime.abort();cancelAnimationFrame(r.frame);r.held.clear();r.audio.onInterrupt=()=>{};r.audio.stop();
+      if(r.audio.context)void r.audio.context.close().catch(()=>{});
+    };
+  },[]);
+  return {state:s,score:s.history.current,notify,change,start,stop,updatePlayback,
+    set:(key,value)=>{s[key]=value;notify();},
+    select:(hand,event,fragmentStart=event.start)=>{if(s.running||s.starting)return;s.cursor={hand,position:event.kind==='gap'?fragmentStart:event.start,groupId:event.groupId};s.selectedId=event.id;notify();},
+    setHand:hand=>{s.cursor={...s.cursor,hand,groupId:null};s.selectedId=null;notify();},
+    move:direction=>{
+      const events=timeline(s.history.current,s.cursor.hand),boundaries=[...events.map(e=>({position:e.start,id:e.id,groupId:e.groupId})),{position:cycleLength(s.history.current),id:null,groupId:null}];
+      const next=direction>0?boundaries.find(e=>compare(e.position,s.cursor.position)>0):boundaries.findLast(e=>compare(e.position,s.cursor.position)<0);
+      if(next){s.cursor.position=next.position;s.cursor.groupId=next.groupId;s.selectedId=next.id;notify();}
+    },
+    home:()=>{s.cursor.position=q(0);s.cursor.groupId=null;s.selectedId=null;notify();},
+    write:hit=>{
+      try{const result=writeAt(s.history.current,s.cursor.hand,s.cursor.position,s.duration,hit,s.dots,s.cursor.groupId);if(change(()=>result.score,'已輸入，游標已前進。'))advanceCursor(result.end);}
+      catch(error){message(error.message,true);notify();}
+    },
+    insertTuplet:(a,n,base)=>{
+      try{if(s.cursor.groupId)throw Error('請選連音群組外的位置，不支援巢狀連音');
+        const result=replaceAt(s.history.current,s.cursor.hand,s.cursor.position,[tuplet(a,n,base)]);
+        if(change(()=>result.score,'已輸入連音，游標已移到整組後方。'))advanceCursor(result.end);
+      }catch(error){message(error.message,true);notify();}
+    },
+    remove:()=>{
+      if(!s.selectedId){message('先點選要刪除的事件。',true);notify();return;}
+      const events=timeline(s.history.current,s.cursor.hand),i=events.findIndex(e=>e.id===s.selectedId),previous=events.slice(0,i).findLast(e=>e.kind!=='gap');
+      if(change(()=>deleteEvent(s.history.current,s.cursor.hand,s.selectedId),'已刪除，保留原本時間；已選取前一事件。')){
+        s.cursor.position=previous?.start??q(0);s.cursor.groupId=previous?.groupId??null;s.selectedId=previous?.id??null;s.focusEvent=previous?.id??null;normalizeCursor();notify();
+      }
+    },
+    tie:()=>{if(!s.selectedId){message('先點選延音起點。',true);notify();return;}change(()=>tieEvent(s.history.current,s.cursor.hand,s.selectedId),'已切換延音線；續音不重複計分。');},
+    addMeasure:()=>change(()=>resizeMeasures(s.history.current,s.history.current.measures+1),'已為兩手新增一個空白小節。'),
+    removeMeasure:()=>{try{if(removalNeedsConfirmation(s.history.current)&&!window.confirm('刪除末小節及其中內容？可復原。'))return;change(()=>resizeMeasures(s.history.current,s.history.current.measures-1),'已刪除末小節。');}catch(error){message(error.message,true);notify();}},
+    meter:(n,d)=>change(()=>changeMeter(s.history.current,n,d),'拍號已更新，事件絕對時間保持不變。'),
+    feel:feel=>change(()=>validateScore({...s.history.current,feel}),'演奏方式已更新；原譜音值與 BPM 不變。'),
+    timing:(grouping,d,dots)=>change(()=>validateScore({...structuredClone(s.history.current),grouping,tempoUnit:noteDuration(d,dots)}),'重音分組與 BPM 單位已更新。'),
+    swap:()=>change(()=>({...s.history.current,left:s.history.current.right,right:s.history.current.left}),'已交換兩手，拍號與小節數不變。'),
+    clear:()=>{if(window.confirm('清空兩手內容？保留拍號與小節數，可復原。'))change(()=>clearScore(s.history.current),'樂段已清空。');},
+    history:command=>{if(s.running||s.starting)return;s.history[command]();persist();s.cursor.groupId=null;s.selectedId=null;s.practice=null;s.summary=null;normalizeCursor();message(command==='undo'?'已復原。':'已重做。');notify();},
+  };
+}
