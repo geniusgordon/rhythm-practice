@@ -89,6 +89,32 @@ export function replaceRange(score, hand, start, end, nodes) {
   result[hand].splice(first, last - first, ...structuredClone(nodes));
   return validateScore(result);
 }
+export function writeDuration(score, hand, start, end, denominator, hit, dotted = false) {
+  const first = note(denominator, hit, dotted);
+  const newEnd = add(start, duration(first));
+  if (value(newEnd) > value(end)) throw Error('時值超過選取範圍，請先延伸範圍');
+  const nodes = [first];
+  let cursor = newEnd;
+  while (value(cursor) < value(end)) {
+    const barEnd = fraction((Math.floor(value(cursor) / 4) + 1) * 4);
+    const boundary = value(end) < value(barEnd) ? end : barEnd;
+    const units = value(subtract(boundary, cursor)) * 8;
+    if (!Number.isInteger(units)) throw Error('此範圍需要連音時值，請用切換或合併工具');
+    const choices = [2,4,8,16].flatMap(d => [false,true].map(dot => ({ d, dot, units: value(duration(note(d,false,dot))) * 8 })));
+    const solutions = Array(units + 1).fill(null);
+    solutions[0] = [];
+    for (let n=1; n<=units; n++) {
+      for (const choice of choices) if (n >= choice.units && solutions[n-choice.units] !== null) {
+        const candidate = [...solutions[n-choice.units], choice];
+        if (solutions[n] === null || candidate.length < solutions[n].length) solutions[n] = candidate;
+      }
+    }
+    if (solutions[units] === null) throw Error('剩餘時間無法用目前支援的休止符補滿，請調整範圍');
+    nodes.push(...solutions[units].map(c => note(c.d,false,c.dot)));
+    cursor = boundary;
+  }
+  return replaceRange(score,hand,start,end,nodes);
+}
 export function splitRange(score, hand, start, end, count) {
   const beats = value(subtract(end, start));
   let nodes;

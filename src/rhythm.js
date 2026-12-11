@@ -1,3 +1,4 @@
+import { TempoMap } from './tempo.js';
 import { compileScore, value } from './score.js';
 
 const LEFT = 'QWERTASDFGZXCVB';
@@ -17,12 +18,13 @@ export class Practice {
     if (!compiled.left.length && !compiled.right.length) throw Error('請至少設定一個敲擊');
     this.beatMs = 60000 / bpm;
     this.cycleMs = 8 * this.beatMs;
+    this.tempo = new TempoMap(bpm);
     this.pattern = Object.fromEntries(['left','right'].map(hand => {
       const events = compiled[hand].map(e => ({ ...e, timeMs: value(e.onsetBeats) * this.beatMs }));
       return [hand, events.map((e, i) => {
         const previous = i ? events[i-1].timeMs : events.at(-1).timeMs - this.cycleMs;
         const next = i < events.length-1 ? events[i+1].timeMs : events[0].timeMs + this.cycleMs;
-        return { ...e, windowMs: Math.min(150, (e.timeMs-previous)/2, (next-e.timeMs)/2) };
+        return { ...e, onset: value(e.onsetBeats), previous:previous/this.beatMs, next:next/this.beatMs, windowMs: Math.min(150, (e.timeMs-previous)/2, (next-e.timeMs)/2) };
       })];
     }));
     this.pending = [];
@@ -32,12 +34,22 @@ export class Practice {
     this.stopped = false;
     this.advance(-150);
   }
+  refreshTarget(event) {
+    const beat=event.cycle*8+event.onset;
+    event.timeMs=this.tempo.timeAt(beat);
+    event.windowMs=Math.min(150,(event.timeMs-this.tempo.timeAt(event.cycle*8+event.previous))/2,(this.tempo.timeAt(event.cycle*8+event.next)-event.timeMs)/2);
+    return event;
+  }
+  setTempo(bpm,beat) {
+    this.tempo.set(bpm,beat);
+    this.pending.forEach(e=>this.refreshTarget(e));
+  }
   advance(timeMs) {
     if (this.stopped) return;
-    while (this.nextCycle * this.cycleMs <= timeMs + 150) {
+    while (this.tempo.timeAt(this.nextCycle*8) <= timeMs + 150) {
       const cycle = this.nextCycle++;
       for (const hand of ['left','right']) for (const e of this.pattern[hand]) {
-        this.pending.push({ ...e, hand, cycle, timeMs: cycle * this.cycleMs + e.timeMs });
+        this.pending.push(this.refreshTarget({ ...e, hand, cycle }));
       }
     }
     this.pending = this.pending.filter(e => {
@@ -52,8 +64,8 @@ export class Practice {
   tap(hand, timeMs) {
     if (this.stopped || !['left','right'].includes(hand)) return null;
     this.advance(timeMs);
-    const first = this.pattern[hand][0];
-    if (timeMs < 0 && (!first || timeMs < first.timeMs - first.windowMs - EPSILON_MS)) return null;
+    const first = this.pattern[hand][0] ? this.refreshTarget({...this.pattern[hand][0],cycle:0}):null;
+    if (timeMs < this.tempo.timeAt(0) && (!first || timeMs < first.timeMs - first.windowMs - EPSILON_MS)) return null;
     const candidates = this.pending.filter(e => e.hand === hand && Math.abs(e.timeMs-timeMs) <= e.windowMs + EPSILON_MS);
     candidates.sort((a,b) => {
       const distance = Math.abs(a.timeMs-timeMs)-Math.abs(b.timeMs-timeMs);

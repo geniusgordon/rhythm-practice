@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fraction, add, value, note, group, blankScore, validateScore, timeline, compileScore, replaceRange, splitRange, toggleRest, mergeRange, preset, History } from '../src/score.js';
+import { fraction, add, value, note, group, blankScore, validateScore, timeline, compileScore, writeDuration, replaceRange, splitRange, toggleRest, mergeRange, preset, History } from '../src/score.js';
 
 const q = (n, d = 1) => fraction(n, d);
 test('fractions remain exact and reject invalid values', () => {
@@ -35,6 +35,19 @@ test('overwrite never shifts later events; failures preserve original', () => {
   const triplet = splitRange(score, 'left', q(0), q(1), 3);
   assert.throws(() => replaceRange(triplet, 'left', q(0), q(1,3), [note(8)]));
   assert.equal(compileScore(score).left.length, 0);
+});
+test('dotted sixteenth hit/rest uses exact supported remainder and preserves later time', () => {
+  for (const hit of [true,false]) {
+    const score = writeDuration(blankScore(),'left',q(0),q(1),16,hit,true);
+    const events = timeline(score,'left');
+    assert.equal(value(events[0].end),3/8);
+    assert.equal(events[0].kind,hit ? 'hit':'rest');
+    assert.equal(value(events.find(e=>value(e.start)===1).start),1);
+    assert.equal(events.filter(e=>value(e.start)<1).length,3);
+  }
+  const score=blankScore();
+  assert.throws(()=>writeDuration(score,'left',q(0),q(1,2),16,true,true));
+  assert.equal(compileScore(score).left.length,0);
 });
 test('history supports undo, redo, and clears redo after a new edit', () => {
   const h = new History(blankScore());

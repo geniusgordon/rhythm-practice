@@ -55,7 +55,7 @@ test('10,000 loops retain bounded pending storage and direct time formula', () =
       maximum = Math.max(maximum,p.pending.length);
     }
     assert.ok(maximum <= 57);
-    assert.ok(p.pending.every(e => e.timeMs === e.cycle*p.cycleMs + p.pattern[e.hand].find(n => n.eventId === e.eventId).timeMs));
+    assert.ok(p.pending.every(e => e.timeMs === p.tempo.timeAt(e.cycle*8 + e.onset)));
   }
 });
 test('mathematical midpoint selects earlier target including loop boundaries', () => {
