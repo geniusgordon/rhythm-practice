@@ -1,3 +1,10 @@
 node_modules/
 dist/
 .pi/
+
+# Local diagnostic screenshots
+evidence/shadcn-initial.png
+evidence/shadcn-select-debug.png
+evidence/tailwind-parity-initial.png
+evidence/toolbar-5173-fixed.png
+evidence/toolbar-single-line.png
