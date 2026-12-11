@@ -2,7 +2,7 @@ import React from 'react';
 import {value,cycleLength,barLength,equal} from './score-time.js';
 import {useEditor} from './use-editor.js';
 import {Toolbar} from './toolbar.jsx';
-import {LegacyFeedback} from './legacy-leaves.jsx';
+import {Feedback} from './feedback.jsx';
 import {Score} from './score-view.jsx';
 const names={left:'左手',right:'右手'},labels={early:'提早',late:'延後',accurate:'準確',extra:'未配對',miss:'漏打'};
 function Results({summary}) {
@@ -25,7 +25,7 @@ export function App() {
         <section id="results" hidden={!s.summary} aria-labelledby="results-title"><h2 id="results-title">截至停止時的結果</h2><div id="summary">{s.summary&&<Results summary={s.summary}/>}</div><button id="back-to-practice" onClick={()=>editor.set('summary',null)}>返回練習</button></section>
       </section>
     </div>
-    <section className="panel feedback-history" aria-labelledby="feedback-title"><div className="feedback-heading"><div><p className="eyebrow">02 / SEE YOUR TIMING</p><h2 id="feedback-title">看見每一次敲擊</h2></div><label>檢視輪次<select id="feedback-cycle" value={s.feedbackCycle} onChange={e=>editor.set('feedbackCycle',e.target.value)}><option value="latest">最新輪次</option><option value="previous">上一輪</option></select></label><span id="feedback-caption">{s.practice?`第 ${cycle+1} 輪 · 保留最新兩輪及最多 2048 個未配對標記`:'開始練習後，標記留在時間軸上。'}</span></div><LegacyFeedback editor={editor}/><p className="feedback-legend">● 目標　│ 實際敲擊　連線：提早／延後　× 漏打　＋ 未配對（統計為多打）</p></section>
+    <section className="panel feedback-history" aria-labelledby="feedback-title"><div className="feedback-heading"><div><p className="eyebrow">02 / SEE YOUR TIMING</p><h2 id="feedback-title">看見每一次敲擊</h2></div><label>檢視輪次<select id="feedback-cycle" value={s.feedbackCycle} onChange={e=>editor.set('feedbackCycle',e.target.value)}><option value="latest">最新輪次</option><option value="previous">上一輪</option></select></label><span id="feedback-caption">{s.practice?`第 ${cycle+1} 輪 · 保留最新兩輪及最多 2048 個未配對標記`:'開始練習後，標記留在時間軸上。'}</span></div><Feedback editor={editor}/><p className="feedback-legend">● 目標　│ 實際敲擊　連線：提早／延後　× 漏打　＋ 未配對（統計為多打）</p></section>
     <p className="hardware-note">誤差以瀏覽器收到按鍵的時間計算；藍牙與鍵盤硬體會影響結果。清除網站資料會刪除樂段，且不會跨裝置同步。</p>
   </main>;
 }
