@@ -9,15 +9,18 @@ import {editorMarkup,durationLabel} from './editor-view.js';
 import {feedbackMarkup} from './feedback-view.js';
 import {fragmentNotation,drawTies,tupletBrackets,tupletPreview} from './notation-view.js';
 import {loadDraft,saveDraft} from './draft-storage.js';
-const $=selector=>document.querySelector(selector);
-$('#app').innerHTML=editorMarkup();
-for(const menu of document.querySelectorAll('.tool-menu')) {
+export function mountLegacyEditor(root) {
+const lifetime=new AbortController();
+const listen=(target,type,callback)=>target.addEventListener(type,callback,{signal:lifetime.signal});
+const $=selector=>root.querySelector(selector);
+root.innerHTML=editorMarkup();
+for(const menu of root.querySelectorAll('.tool-menu')) {
   const close=document.createElement('button');close.className='menu-close';close.textContent='關閉 ×';
   close.onclick=()=>{menu.open=false;menu.querySelector('summary').focus();};
   menu.querySelector('.menu-panel').prepend(close);
-  menu.addEventListener('toggle',()=>{if(menu.open)for(const other of document.querySelectorAll('.tool-menu'))if(other!==menu)other.open=false;});
+  listen(menu,'toggle',()=>{if(menu.open)for(const other of root.querySelectorAll('.tool-menu'))if(other!==menu)other.open=false;});
 }
-document.addEventListener('pointerdown',event=>{for(const menu of document.querySelectorAll('.tool-menu[open]'))if(!menu.contains(event.target))menu.open=false;});
+listen(document,'pointerdown',event=>{for(const menu of root.querySelectorAll('.tool-menu[open]'))if(!menu.contains(event.target))menu.open=false;});
 let restored=null,loadError=false;
 try {restored=loadDraft(window.localStorage);}catch{loadError=true;}
 const history=new History(restored?.score??blankScore()),audio=new RhythmAudio(),held=new Set();
@@ -61,7 +64,7 @@ function updateCursor() {
   const position=value(cursor.position);
   $('#cursor-label').textContent=equal(cursor.position,length)?'樂段終點，請新增小節':`${names[cursor.hand]} · 第 ${Math.floor(position/bar)+1} 小節 · ${Number((position%bar).toFixed(3))} 四分單位${cursor.groupId?' · 連音內':''}`;
   $('#cursor').style.setProperty('--position',String(position/value(length)));
-  document.querySelectorAll('.event').forEach(button=>{
+  root.querySelectorAll('.event').forEach(button=>{
     const selected=button.dataset.hand===cursor.hand && button.dataset.id===selectedId;
     button.classList.toggle('selected',selected);button.setAttribute('aria-pressed',String(selected));
   });
@@ -86,7 +89,7 @@ function renderScore() {
 function renderTies() {
   for(const hand of ['right','left'])drawTies($(`.track.${hand} .track-events`),visualFragments(history.current,hand));
 }
-window.addEventListener('resize',renderTies);
+listen(window,'resize',renderTies);
 function renderFeedback(force=false) {
   const position=practice?practice.tempo.beatAt((audio.now-origin)*1000):0;
   if(running) displayCycle=Math.max(0,Math.floor(position/practice.length));
@@ -158,7 +161,7 @@ $('#delete-event').onclick=()=>{
   if(change(()=>deleteEvent(history.current,cursor.hand,selectedId),'已刪除，保留原本時間；已選取前一事件。')) {
     cursor.position=previous?.start??q(0);cursor.groupId=previous?.groupId??null;selectedId=previous?.id??null;
     updateCursor();
-    if(previous)document.querySelector(`.event[data-hand="${cursor.hand}"][data-id="${previous.id}"]`)?.focus();
+    if(previous)root.querySelector(`.event[data-hand="${cursor.hand}"][data-id="${previous.id}"]`)?.focus();
   }
 };
 $('#tie-event').onclick=()=>{
@@ -193,7 +196,7 @@ for(const command of ['undo','redo']) $(`#${command}`).onclick=()=>{
   history[command]();persistDraft();cursor.groupId=null;selectedId=null;practice=null;renderScore();message(command==='undo'?'已復原。':'已重做。');
 };
 function controls(active) {
-  document.querySelectorAll('.edit-toolbar button,.edit-toolbar select,.edit-toolbar input').forEach(e=>e.disabled=active);
+  root.querySelectorAll('.edit-toolbar button,.edit-toolbar select,.edit-toolbar input').forEach(e=>e.disabled=active);
   $('#start').disabled=active;$('#stop').disabled=!active;
   if(!active){$('#undo').disabled=!history.canUndo;$('#redo').disabled=!history.canRedo;}
 }
@@ -228,8 +231,8 @@ function animate() {
   $('#cursor').hidden=true;
   $('#score-beats').hidden=!playing;$('#count-in-beats').hidden=playing;
   $('#beat-row-label').textContent=playing?'拍點':'預備';
-  document.querySelectorAll('.overall-beat').forEach((beat,i)=>beat.classList.toggle('active',i===beatIndex));
-  document.querySelectorAll('.count-in-beat').forEach((beat,i)=>beat.classList.toggle('active',i===countInIndex));
+  root.querySelectorAll('.overall-beat').forEach((beat,i)=>beat.classList.toggle('active',i===beatIndex));
+  root.querySelectorAll('.count-in-beat').forEach((beat,i)=>beat.classList.toggle('active',i===countInIndex));
   for(const hand of ['left','right'])if(practice.latest[hand])showFeedback(hand,practice.latest[hand]);
   renderFeedback();frame=requestAnimationFrame(animate);
 }
@@ -254,9 +257,9 @@ function stop(reason='已停止') {
   const begun=running&&practice.tempo.beatAt(time)>=0, summary=running?practice.stop(time):null;
   if(running)displayCycle=Math.max(0,Math.floor(practice.tempo.beatAt(time)/practice.length));
   running=false;cancelAnimationFrame(frame);audio.stop();held.clear();controls(false);
-  document.querySelectorAll('kbd.down').forEach(e=>e.classList.remove('down'));$('#cursor').hidden=false;
+  root.querySelectorAll('kbd.down').forEach(e=>e.classList.remove('down'));$('#cursor').hidden=false;
   $('#score-beats').hidden=false;$('#count-in-beats').hidden=true;$('#beat-row-label').textContent='拍點';
-  document.querySelectorAll('.overall-beat.active,.count-in-beat.active').forEach(e=>e.classList.remove('active'));
+  root.querySelectorAll('.overall-beat.active,.count-in-beat.active').forEach(e=>e.classList.remove('active'));
   $('#session-state').textContent=begun?reason:`${reason} · 尚未開始`;
   if(summary&&begun){
     $('#summary').innerHTML=`<table><thead><tr><th>範圍</th><th>命中</th><th>漏打</th><th>多打</th><th>平均誤差</th></tr></thead><tbody>${[['all','整體'],['left','左手'],['right','右手']].map(([key,label])=>`<tr><th>${label}</th><td>${summary[key].hit}</td><td>${summary[key].miss}</td><td>${summary[key].extra}</td><td>${summary[key].meanError===null?'無命中':`${Math.round(summary[key].meanError)} ms`}</td></tr>`).join('')}</tbody></table><p>多打指未配對敲擊；尚未到期的目標不算漏打。</p>`;
@@ -266,9 +269,9 @@ function stop(reason='已停止') {
 }
 $('#stop').onclick=()=>stop();$('#back-to-practice').onclick=()=>{$('#results').hidden=true;$('#practice').classList.remove('show-results');};
 $('#feedback-cycle').onchange=()=>renderFeedback(true);
-window.addEventListener('keydown',event=>{
+listen(window,'keydown',event=>{
   if(event.code==='Escape'){
-    for(const menu of document.querySelectorAll('.tool-menu[open]')){menu.open=false;menu.querySelector('summary').focus();}
+    for(const menu of root.querySelectorAll('.tool-menu[open]')){menu.open=false;menu.querySelector('summary').focus();}
     stop();return;
   }
   if(!running||!acceptsPracticeKey(event)||held.has(event.code))return;
@@ -276,8 +279,17 @@ window.addEventListener('keydown',event=>{
   event.preventDefault();held.add(event.code);
   const result=practice.tap(hand,(audio.now-origin)*1000);if(result)showFeedback(hand,result);renderFeedback(true);
 });
-window.addEventListener('keyup',event=>{held.delete(event.code);document.querySelector(`[data-code="${event.code}"]`)?.classList.remove('down');});
-window.addEventListener('blur',()=>stop('視窗失焦，練習已中止'));
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stop('頁面隱藏，練習已中止');});
+listen(window,'keyup',event=>{held.delete(event.code);root.querySelector(`[data-code="${event.code}"]`)?.classList.remove('down');});
+listen(window,'blur',()=>stop('視窗失焦，練習已中止'));
+listen(document,'visibilitychange',()=>{if(document.hidden)stop('頁面隱藏，練習已中止');});
 audio.onInterrupt=()=>stop('音訊暫停，練習已中止');
 renderScore();
+return ()=>{
+  ++attempt;starting=false;running=false;
+  cancelAnimationFrame(frame);lifetime.abort();held.clear();
+  audio.onInterrupt=()=>{};
+  audio.stop();
+  if(audio.context)void audio.context.close().catch(()=>{});
+  root.replaceChildren();
+};
+}

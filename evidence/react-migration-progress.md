@@ -1,0 +1,39 @@
+# React UI migration execution
+
+## Authority and baseline
+
+User confirms: preserve existing behavior and appearance; migrate only the UI to React, Tailwind, and shadcn/ui. User explicitly permits necessary dependency installation. Current Execute Plan includes safe local checks, fresh independent review per atomic unit, corrections, and scoped local commits. No push, PR, deployment, or unrelated upgrades.
+
+Baseline: `7cfe5f9e6fce3ce6f7d05e7bf4d498242d008dff`, branch main, clean working tree before this note. `npm test && npm run build` passed: 71 tests, Vite 7.3.8 build. Hooks path unset; `.git/hooks` contains only inactive sample hooks.
+
+Verification contract: `/Users/gordon/.pi/agent/skills/gstack-verify-result/SKILL.md` read. Review contract: `/Users/gordon/.pi/agent/skills/gstack-review/SKILL.md` read. Main session writes. Each unit requires a fresh crew reviewer and affected-scope re-review after corrections.
+
+## Invariants
+
+- Keep score, rational timing, Swing, audio scheduling, scoring, and draft-storage contracts unchanged unless a migration defect requires a narrowly documented compatibility correction.
+- Preserve one saved draft, settings, undo/redo, note/rest/tuplet entry, cross-bar ties, global keyboard zones, count-in, live tempo/mode changes, and results.
+- Preserve cream/green/terracotta appearance, right hand above left, unified toolbar, equal desktop editor/timing heights, responsive menus, and mobile scrolling.
+- Retain JavaScript and Vite 7. No TypeScript, routing, backend, or new product features.
+- UI lifecycle must clean up listeners, RAF, audio timers, oscillators, and interrupted or stale asynchronous starts.
+- Portal Select/Popover interactions must not score practice taps or cause unintended Escape stops.
+
+## Progress
+
+- [x] Baseline checks: 71 tests and build pass.
+- [x] Official dependency/API survey: `.pi/crew/research-react-migration/result.md`.
+- [x] Repository seam survey: `.pi/crew/scout-react-migration/result.md`.
+- [x] Unit 1: React host, approved dependencies and Vite configuration; legacy controller receives an owned mount root and full cleanup. 71 tests/build pass; browser host checks pass 7 assertions; independent review `.pi/crew/review-react-host/result.md` reports no blockers. Commit pending.
+- [ ] Unit 2: React application state and controls; keep explicit score/feedback leaf bridges temporarily.
+- [ ] Unit 3: React score, beat row, event selection and ties.
+- [ ] Unit 4: React feedback SVG and cycle history.
+- [ ] Unit 5: Tailwind/shadcn parity, remove temporary legacy UI and verify the combined artifact.
+- [ ] Remaining approved units, each with the same gate.
+- [ ] Combined preservation checks and final handback.
+
+No product files changed yet. Unit boundaries remain pending the repository survey; do not begin a half-migrated UI without a usable acceptance boundary.
+
+## Dependency decisions
+
+Use React 19, Tailwind 4 Vite integration, JavaScript shadcn components, and Vite-compatible React plugin 5.x. Do not install latest React plugin 6.x, which requires Vite 8. Official survey recommends selected Button, Select, Popover, Tooltip only. Check generated code and CSS before use; retain current theme rather than replacing it with default shadcn styling.
+
+Known limitations: physical acoustic precision and Safari are not established by Node tests or Chromium. Tailwind 4 browser floor must be disclosed. No deployment included.
