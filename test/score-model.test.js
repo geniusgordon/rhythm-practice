@@ -42,6 +42,21 @@ test('cross-bar logical note yields one target and multiple visual tied fragment
   assert.equal(fragments[1].continuation,true);
   assert.deepEqual(fragments[1].end,q(6));
 });
+test('deleting the last authored tuplet child removes the empty group without shifting time',()=>{
+  const group=tuplet();
+  let score=replaceAt(blankScore(),'right',q(0),[group]).score;
+  score=writeAt(score,'right',q(1),4).score;
+  const before=structuredClone(score);
+  score=deleteEvent(score,'right',group.children[2].id);
+  assert.equal(score.right[0].kind,'tuplet');
+  score=deleteEvent(score,'right',group.children[1].id);
+  assert.equal(score.right[0].kind,'tuplet');
+  score=deleteEvent(score,'right',group.children[0].id);
+  assert.equal(score.right.some(n=>n.kind==='tuplet'),false);
+  assert.deepEqual(compileScore(score).right.map(e=>e.onsetBeats),[q(1)]);
+  assert.deepEqual(score.left,before.left);
+  assert.equal(before.right[0].children.length,3);
+});
 test('manual ties suppress continuation onset, deletion repairs ties, loop ties reject',()=>{
   let score=writeAt(blankScore(),'left',q(0),4).score;
   score=writeAt(score,'left',q(1),4).score;

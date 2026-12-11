@@ -3,7 +3,9 @@
   const assert=(ok,text)=>{if(!ok)throw Error(text);};
   $('#advanced').open=true;
   $('#insert-triplet').click();
+  $('.track.right .event.hit').click();
   $('#delete-event').click();
+  $('.track.right .event.gap').click();
   $('#duration').value='16';
   $('#write-note').click();
   assert(!$('#editor-message').classList.contains('error'),$('#editor-message').textContent);

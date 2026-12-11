@@ -66,7 +66,10 @@ export function deleteEvent(score,hand,eventId) {
   function remove(list) {
     return coalesce(cleanTies(list.map(node=>{
       if (node.id===eventId) {found=true; return gap(duration(node));}
-      if (node.kind==='tuplet') node.children=remove(node.children);
+      if (node.kind==='tuplet') {
+        node.children=remove(node.children);
+        if (node.children.every(child=>child.kind==='gap')) return gap(duration(node));
+      }
       return node;
     })));
   }

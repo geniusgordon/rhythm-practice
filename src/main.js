@@ -47,8 +47,10 @@ function renderScore() {
   const smallest=fragments.filter(e=>e.kind!=='gap').reduce((minimum,e)=>Math.min(minimum,value(e.end)-value(e.start)),bar);
   const width=Math.max(580,Math.min(160000,Math.max(score.measures*260,length/smallest*32+44)));
   $('#score').style.width=`${width}px`;
+  const beatCount=score.measures*score.meter.numerator;
+  const beats=`<div class="overall-beats" aria-label="共用拍點"><span>拍點</span><div>${Array.from({length:beatCount},(_,i)=>`<span class="overall-beat" data-beat="${i}" style="width:${100/beatCount}%">${i%score.meter.numerator+1}</span>`).join('')}</div></div>`;
   const lines=Array.from({length:score.measures+1},(_,i)=>`<i class="bar-line" style="left:${i/score.measures*100}%"></i>`).join('');
-  $('#score').innerHTML=`<div class="score-ruler">${Array.from({length:score.measures},(_,i)=>`<span class="bar-label" style="left:${i/score.measures*100}%">第 ${i+1} 小節</span>`).join('')}</div>${['right','left'].map(hand=>`<div class="track ${hand}"><div class="track-name">${names[hand]}<small>${hand.toUpperCase()}</small></div><div class="track-events">${lines}${visualFragments(score,hand).map(event=>{
+  $('#score').innerHTML=`<div class="score-ruler">${Array.from({length:score.measures},(_,i)=>`<span class="bar-label" style="left:${i/score.measures*100}%">第 ${i+1} 小節</span>`).join('')}</div>${beats}${['right','left'].map(hand=>`<div class="track ${hand}"><div class="track-name">${names[hand]}<small>${hand.toUpperCase()}</small></div><div class="track-events">${lines}${visualFragments(score,hand).map(event=>{
     const start=value(event.start),end=value(event.end),blank=event.kind==='gap';
     const label=blank?'空白':`${durationLabel(event.denominator,event.dots)}${event.kind==='rest'?'休止':'音符'}`;
     return `<button class="event ${event.kind} ${event.groupId?'tuplet':''} ${event.continuation?'continuation':''}" data-hand="${hand}" data-id="${event.id}" data-start="${event.start.numerator}:${event.start.denominator}" style="left:${start/length*100}%;width:${(end-start)/length*100}%" aria-label="${names[hand]}，第 ${Math.floor(start/bar)+1} 小節，${label}${event.groupId?`，${event.actual}:${event.normal} 連音`:''}${event.continuation?'，延續前段':''}${event.sustain?'，跨小節長音，圖示表示整個事件音值':''}">${blank?'<span>＋</span>':event.continuation?'<span aria-hidden="true">⌒</span>':rhythmSymbol(event.kind,event.denominator,event.dots)}${event.sustain||event.tieNext?'<span class="sustain-mark" aria-hidden="true">⌒</span>':''}</button>`;
@@ -75,7 +77,6 @@ function write(hit) {
   if(running||starting)return;
   try {
     const result=writeAt(history.current,cursor.hand,cursor.position,Number($('#duration').value),hit,Number($('#dots').value),cursor.groupId);
-    if(result.requiresConfirmation && !window.confirm('覆寫此範圍內的音符或休止？後續時間不移動，可復原。')) return;
     if(change(()=>result.score,'已輸入，游標已前進。')) {
       cursor.position=result.end;
       const next=timeline(history.current,cursor.hand).find(e=>equal(e.start,cursor.position));
@@ -104,8 +105,11 @@ function insertTuplet(a,n,base) {
     const group=tuplet(a,n,base);
     if(cursor.groupId) throw Error('請選連音群組外的位置，不支援巢狀連音');
     const result=replaceAt(history.current,cursor.hand,cursor.position,[group]);
-    if(result.requiresConfirmation&&!confirm('以連音群組覆寫此範圍？可復原。'))return;
-    if(change(()=>result.score,'已建立局部連音。游標位於第一個子音符，可輸入混合時值。')){cursor.groupId=group.id;selectedId=group.children[0].id;updateCursor();}
+    if(change(()=>result.score,'已輸入連音，游標已移到整組後方。')) {
+      cursor.position=result.end;
+      cursor.groupId=timeline(history.current,cursor.hand).find(e=>equal(e.start,result.end))?.groupId??null;
+      updateCursor();
+    }
   }catch(error){message(error.message,true);}
 }
 $('#insert-triplet').onclick=()=>insertTuplet(3,2,Number($('#triplet-unit').value));
@@ -119,7 +123,13 @@ for(const id of ['triplet-unit','ratio','tuplet-base'])$(`#${id}`).onchange=upda
 updateTupletPreview();
 $('#delete-event').onclick=()=>{
   if(!selectedId)return message('先點選要刪除的事件。',true);
-  change(()=>deleteEvent(history.current,cursor.hand,selectedId),'已刪除，保留原本時間。');
+  const events=timeline(history.current,cursor.hand),index=events.findIndex(e=>e.id===selectedId);
+  const previous=events.slice(0,index).findLast(e=>e.kind!=='gap');
+  if(change(()=>deleteEvent(history.current,cursor.hand,selectedId),'已刪除，保留原本時間；已選取前一事件。')) {
+    cursor.position=previous?.start??q(0);cursor.groupId=previous?.groupId??null;selectedId=previous?.id??null;
+    updateCursor();
+    if(previous)document.querySelector(`.event[data-hand="${cursor.hand}"][data-id="${previous.id}"]`)?.focus();
+  }
 };
 $('#tie-event').onclick=()=>{
   if(!selectedId)return message('先點選延音起點。',true);
@@ -176,6 +186,8 @@ function animate() {
   const position=practice.tempo.beatAt(time),playing=position>=0;
   $('#session-state').textContent=playing?'練習中 · 點此區敲擊':`預備 ${Math.max(1,Math.min(4,Math.ceil(-position/practice.unit)))}`;
   $('#cycle').textContent=playing?`第 ${Math.floor(position/practice.length)+1} 輪 · ∞`:'四拍後開始';
+  const beatIndex=playing?Math.floor((position%practice.length)/(4/practice.score.meter.denominator)):-1;
+  document.querySelectorAll('.overall-beat').forEach((beat,i)=>beat.classList.toggle('active',i===beatIndex));
   $('#playhead').hidden=!playing;$('#playhead').style.setProperty('--position',String((position%practice.length)/practice.length));
   for(const hand of ['left','right'])if(practice.latest[hand])showFeedback(hand,practice.latest[hand]);
   renderFeedback();frame=requestAnimationFrame(animate);
@@ -202,6 +214,7 @@ function stop(reason='已停止') {
   if(running)displayCycle=Math.max(0,Math.floor(practice.tempo.beatAt(time)/practice.length));
   running=false;cancelAnimationFrame(frame);audio.stop();held.clear();controls(false);
   document.querySelectorAll('kbd.down').forEach(e=>e.classList.remove('down'));$('#playhead').hidden=true;
+  document.querySelectorAll('.overall-beat.active').forEach(e=>e.classList.remove('active'));
   $('#session-state').textContent=begun?reason:`${reason} · 尚未開始`;
   if(summary&&begun){
     $('#summary').innerHTML=`<table><thead><tr><th>範圍</th><th>命中</th><th>漏打</th><th>多打</th><th>平均誤差</th></tr></thead><tbody>${[['all','整體'],['left','左手'],['right','右手']].map(([key,label])=>`<tr><th>${label}</th><td>${summary[key].hit}</td><td>${summary[key].miss}</td><td>${summary[key].extra}</td><td>${summary[key].meanError===null?'無命中':`${Math.round(summary[key].meanError)} ms`}</td></tr>`).join('')}</tbody></table><p>多打指未配對敲擊；尚未到期的目標不算漏打。</p>`;
