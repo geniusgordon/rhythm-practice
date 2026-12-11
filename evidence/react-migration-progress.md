@@ -23,8 +23,8 @@ Verification contract: `/Users/gordon/.pi/agent/skills/gstack-verify-result/SKIL
 - [x] Official dependency/API survey: `.pi/crew/research-react-migration/result.md`.
 - [x] Repository seam survey: `.pi/crew/scout-react-migration/result.md`.
 - [x] Unit 1: React host, approved dependencies and Vite configuration; legacy controller receives an owned mount root and full cleanup. 71 tests/build pass; browser host checks pass 7 assertions; independent review `.pi/crew/review-react-host/result.md` reports no blockers. Commit `1b65d32c4554dd9713898c9467cc18bdd3e80d64` verified.
-- [x] Unit 2: React application state and controls; explicit score/feedback leaf bridges retained temporarily. 71 tests/build pass; browser entry, live settings, stop and Escape/focus checks pass. Review found two Escape regressions, both accepted and fixed; `.pi/crew/recheck-react-controls/result.md` clears affected scope. Commit pending.
-- [ ] Unit 3: React score, beat row, event selection and ties.
+- [x] Unit 2: React application state and controls; explicit score/feedback leaf bridges retained temporarily. 71 tests/build pass; browser entry, live settings, stop and Escape/focus checks pass. Review found two Escape regressions, both accepted and fixed; `.pi/crew/recheck-react-controls/result.md` clears affected scope. Commit `6de0d89501f5b4958059511b2f0d39463f078e19` verified.
+- [x] Unit 3: React score, beat row, event selection and ties. 71 tests/build pass, browser cross-bar glyph/tie and selection checks pass. Review found continuation-source selection and per-frame static Track recomputation; accepted and fixed. Independent recheck `.pi/crew/recheck-react-score/result.md` verifies both corrections, focus/disabled/resize behavior. Commit pending.
 - [ ] Unit 4: React feedback SVG and cycle history.
 - [ ] Unit 5: Tailwind/shadcn parity, remove temporary legacy UI and verify the combined artifact.
 - [ ] Remaining approved units, each with the same gate.

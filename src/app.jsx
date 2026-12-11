@@ -2,7 +2,8 @@ import React from 'react';
 import {value,cycleLength,barLength,equal} from './score-time.js';
 import {useEditor} from './use-editor.js';
 import {Toolbar} from './toolbar.jsx';
-import {LegacyScore,LegacyFeedback} from './legacy-leaves.jsx';
+import {LegacyFeedback} from './legacy-leaves.jsx';
+import {Score} from './score-view.jsx';
 const names={left:'左手',right:'右手'},labels={early:'提早',late:'延後',accurate:'準確',extra:'未配對',miss:'漏打'};
 function Results({summary}) {
   return <><table><thead><tr><th>範圍</th><th>命中</th><th>漏打</th><th>多打</th><th>平均誤差</th></tr></thead><tbody>{[['all','整體'],['left','左手'],['right','右手']].map(([key,label])=><tr key={key}><th>{label}</th><td>{summary[key].hit}</td><td>{summary[key].miss}</td><td>{summary[key].extra}</td><td>{summary[key].meanError===null?'無命中':`${Math.round(summary[key].meanError)} ms`}</td></tr>)}</tbody></table><p>多打指未配對敲擊；尚未到期的目標不算漏打。</p></>;
@@ -17,7 +18,7 @@ export function App() {
     <Toolbar editor={editor}/>
     <div className="studio">
       <section className="panel workspace" aria-labelledby="editor-title"><div className="section-head"><div><p className="eyebrow">01 / COMPOSE</p><h1 id="editor-title">編排你的節奏</h1></div><span id="meter-label" className="meter">{score.meter.numerator}/{score.meter.denominator} · {score.measures} 小節循環</span></div><p id="feel-indication">{score.feel==='swing'?'Swing 2:1 · 八分長短拍；含連音的同手整個四分音符拍維持 Straight。':'Straight · 等分演奏'}</p>
-        <LegacyScore editor={editor}/><div className="cursor-bar edit-toolbar"><button id="cursor-back" disabled={s.running||s.starting} aria-label="游標移至前一事件" onClick={()=>editor.move(-1)}>←</button><button id="cursor-forward" disabled={s.running||s.starting} aria-label="游標移至下一事件" onClick={()=>editor.move(1)}>→</button><button id="cursor-start" disabled={s.running||s.starting} onClick={editor.home}>回到起點</button><strong id="cursor-label">{cursorLabel}</strong></div><p id="editor-message" className={`message ${s.error?'error':''}`} role="status">{s.message}</p><p className="tie-help">跨小節長音會自動連接；只敲第一個音。上方「延音線」可連接相鄰音符。</p>
+        <Score editor={editor}/><div className="cursor-bar edit-toolbar"><button id="cursor-back" disabled={s.running||s.starting} aria-label="游標移至前一事件" onClick={()=>editor.move(-1)}>←</button><button id="cursor-forward" disabled={s.running||s.starting} aria-label="游標移至下一事件" onClick={()=>editor.move(1)}>→</button><button id="cursor-start" disabled={s.running||s.starting} onClick={editor.home}>回到起點</button><strong id="cursor-label">{cursorLabel}</strong></div><p id="editor-message" className={`message ${s.error?'error':''}`} role="status">{s.message}</p><p className="tie-help">跨小節長音會自動連接；只敲第一個音。上方「延音線」可連接相鄰音符。</p>
       </section>
       <section className={`session-strip ${s.summary?'show-results':''}`} id="practice" data-time-ms={s.time} aria-label="練習狀態"><div className="session-overview"><strong id="session-state" role="status">{s.session}</strong><span id="cycle">{s.running&&s.practice?.tempo.beatAt(s.time)<0?'四拍後開始':s.practice?`第 ${s.displayCycle+1} 輪 · ∞`:'無限循環 ∞'}</span><span className="key-guide">左手 QWERT / ASDFG / ZXCVB · 右手 YUIOP / HJKL / NM</span></div>
         <div className="feedback-grid">{['left','right'].map(hand=>{const result=s.practice?.latest[hand];return <div className={`feedback ${hand}`} key={hand}><span>{names[hand]}</span><strong id={`feedback-${hand}`}>{result?labels[result.kind]:'等待敲擊'}</strong><small id={`offset-${hand}`}>{result?result.offsetMs===undefined?'位置已留在時間軸':`${result.offsetMs>=0?'+':''}${Math.round(result.offsetMs)} ms`:s.running?'聽四拍預備':`${hand==='left'?'左':'右'}側字母鍵`}</small></div>;})}</div>
